@@ -30,8 +30,10 @@ jobs:
           if-no-files-found: error
 
       # 3) doctor：审计已部署的 Pages URL（浏览器风格 Accept-Encoding，双请求对比）
+      #    sha256 = 可信原件哈希，取自上面 pack 步骤的 output（仓库里 R.wasm 的 SHA-256）
       - uses: alitrack/wasm-delivery@v0.2.0
         with:
           command: doctor
           url: https://alitrack.github.io/adam-webr/R.wasm
           browser-only: 'true'
+          sha256: ${{ steps.delivery.outputs.sha256 }}
