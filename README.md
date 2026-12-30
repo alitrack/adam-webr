@@ -28,8 +28,21 @@ adam_webr/
 │   └─ resources/live-runtime.js   # ★ 唯一改动的扩展文件
 ├─ R.js  R.wasm  libRblas.so  libRlapack.so   # webR 0.6.0 引擎（本地，无 CDN）
 ├─ webr-worker.js  webr.js                    # webR worker / client
-└─ vfs/  webR/                           # R 基础库的 lazy-FS 镜像（87 个 .data.gz/.js.metadata）
+└─ vfs/                                   # R 基础库的 lazy-FS 镜像（47 个 .data.gz + .js.metadata）
 ```
+
+## 压缩 / 分发（wasm-delivery 审计过）
+
+| 资源 | 仓库大小 | Pages 实际传输 | 说明 |
+|---|---|---|---|
+| `R.wasm` | 18.06 MB | **12.35 MB**（CDN gzip） | 原始未压缩；GitHub Pages 边缘自动 gzip（`Content-Encoding: gzip` + `Vary: Accept-Encoding`，已实测） |
+| `libRlapack.so` / `libRblas.so` | 1.77 / 0.20 MB | ~0.7 / 0.06 MB | 同上 |
+| `vfs/` | **26.7 MB** | 按 block 惰性拉取 | 47 个 `.data.gz` **本身已是 gzip**（webR lazy-FS 格式），worker 只拉打开过的 block，实际传输远小于 26.7 |
+| 其余 js/js.metadata/图 | ~0.5 MB | gzip | — |
+
+- **GitHub Pages 不需要 `.gz`/`.br` sidecar**（那是 nginx/Cloudflare 手动协商才用）：Pages CDN 对 `Accept-Encoding: gzip, br` 自动压缩，已用 `wasm-delivery audit` 对 `https://alitrack.github.io/adam-webr/R.wasm` 实测：identity 18062845 → gzip **12347948** 字节，`Vary: Accept-Encoding` 正确。
+- `wasm-delivery pack`（http 模式）对本 `R.wasm` 的产出：gzip(level6) 12.34MB / brotli(q9) **11.97MB** / 原件 18.06MB + SHA256 manifest；`verify` 逐字节复现通过。若部署到 nginx/CF 类主机，用 `pack` 产 sidecar + 配置 `Content-Encoding` 协商即可（br 比 gzip 再省 ~3%）。
+- **真正的大头是 `vfs/`（26.7MB）**：它是 webR 引擎自带的 R 基础库镜像（help/doc/grDevices 等）。其中 help/doc 块只有 R 里调 `help()`/浏览文档时才惰性拉取；跑分析只拉被 touch 的 block。若要进一步瘦身（比如 <10MB 的静态宿主），可以按 wasm-delivery 的 `--static` 分片模式把 R.wasm 切成带 loader 的 part（`wasm-delivery pack --static --max-bytes N`）——但 Pages 无此限制，当前无需。
 
 ## 构建
 
