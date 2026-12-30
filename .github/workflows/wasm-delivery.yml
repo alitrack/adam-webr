@@ -1,0 +1,37 @@
+# wasm-delivery：为 R.wasm 产出 nginx/Cloudflare 用的预压缩 sidecar（GitHub Pages 用不上——边缘自动 gzip）
+# 接口见 alitrack/wasm-delivery action.yml：pack = 构建原件+gzip+brotli+SHA256 manifest；doctor = 对已部署 URL 做双请求审计
+name: wasm-delivery (pack sidecars + doctor live)
+on:
+  push: {branches: [main]}
+  workflow_dispatch: {}
+permissions:
+  contents: read
+
+jobs:
+  pack-and-doctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 1) pack：R.wasm → R.wasm + .gz + .br + manifest.json（http 模式）
+      - uses: alitrack/wasm-delivery@v0.2.0
+        id: delivery
+        with:
+          command: pack
+          input: R.wasm
+          output: wasm-dist
+          mode: http
+
+      # 2) 把 sidecar 目录打包成 artifact（供 nginx/CF 主机下载部署；Pages 忽略它）
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-delivery-sidecars
+          path: wasm-dist/
+          if-no-files-found: error
+
+      # 3) doctor：审计已部署的 Pages URL（浏览器风格 Accept-Encoding，双请求对比）
+      - uses: alitrack/wasm-delivery@v0.2.0
+        with:
+          command: doctor
+          url: https://alitrack.github.io/adam-webr/R.wasm
+          browser-only: 'true'
