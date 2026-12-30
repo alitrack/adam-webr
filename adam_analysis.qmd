@@ -1,0 +1,207 @@
+---
+title: "ADaM Analysis — webR (in your browser)"
+format: live-html
+engine: knitr
+webr:
+  # Point the webR engine at the LOCAL, self-contained copy at the project root
+  # (stock quarto-live hardcodes the dead https://webr.r-wasm.org/v0.6.0/ CDN;
+  #  this overrides it so the R engine + VFS are served locally, no CDN needed).
+  #  The webR worker resolves the VFS relative to the PAGE's directory, so the
+  #  engine (R.wasm + webr-worker.js + vfs/) must sit next to the rendered HTML.
+  engine-url: "./"
+  # R packages to auto-install in the browser before the first cell runs.
+  # These are fetched from the webR binary repo (https://repo.r-wasm.org), which
+  # is reachable even where the stock CDN is blocked.
+  packages:
+    - haven
+    - dplyr
+    - ggplot2
+    - scales
+  # webR resources (files to copy into the browser filesystem at runtime)
+  resources:
+    - adsl.xpt
+---
+
+```{r echo=FALSE}
+# Setup knitr so it passes {webr} blocks through untouched (required for the
+# knitr engine; the webR code is executed client-side by the live extension).
+knitr::opts_hooks$set(include = function(options) {
+  if (options$engine == "webr" || options$engine == "pyodide") {
+    options$include <- TRUE
+  }
+  options
+})
+knitr::knit_engines$set(webr = function(options) {
+  knitr:::one_string(c("```{webr}", options$yaml.code, options$code, "```"))
+})
+```
+
+## Introduction to Clinical Trial Data
+
+```{mermaid}
+%%| fig-width: 5.5
+flowchart LR
+  A(Data Collection\nCRF) --> B(Organize Data\nSDTM )
+  B --> C(Analysis Data Creation\nADaM)
+  C --> D(Data Analyzed)
+```
+
+Clinical trials are conducted to assess the efficacy of various disease
+interventions. Before and during the study, data is collected pertaining to the
+study subjects (metadata) and the study outcomes using a **case report form
+(CRF)**. The [**Clinical Data Acquisition Standards Harmonization (CDASH)
+Model**](https://www.cdisc.org/standards/foundational/cdash) provides
+recommendations for designing CRFs.
+
+Once the data is collected, it is organized into tabular data in accordance to
+the [**Study Data Tabulation Model (SDTM)**](https://www.cdisc.org/standards/foundational/sdtm).
+SDTM datasets can then be used for the creation of "analysis-ready"
+[**ADaM (Analytical Data Model)**](https://www.cdisc.org/standards/foundational/adam)
+datasets. ADaM is one of the required standards for data submission to FDA
+(U.S.) and PMDA (Japan)[^1]. ADaM datasets typically have a theme that allows
+for focused analyses including (but not limited to):
+
+[^1]: Source: https://www.cdisc.org/standards/foundational/adam
+
+-   **ADSL:** Subject-Level Analysis
+-   **ADAE:** Adverse Events Analysis
+-   **ADVS:** Vital Signs Analysis
+-   **ADTEE:** Time to Event Analysis
+-   **ADCM:** Concomitant Medication Analysis
+-   **ADLB:** Laboratory Analysis
+
+::: callout-note
+The data standards and guidelines described above for CDASH, SDTM, and ADaM are
+set forth by the [**Clinical Data Interchange Consortium (CDISC)**](https://www.cdisc.org/).
+:::
+
+::: callout-important
+We will use a publicly available ADSL dataset from the
+[CDISC pilot study](https://github.com/cdisc-org/sdtm-adam-pilot-project/tree/master/updated-pilot-submission-package/900172/m5/datasets/cdiscpilot01/analysis/adam/datasets).
+This is **test** data and has been appropriately cleansed and de-identified for
+informational and research purposes.
+:::
+
+::: callout-tip
+**This whole page runs R in your browser.** The `webR` code blocks below are
+executed client-side by a WebAssembly build of R — no R server, no R install on
+your machine. The R engine and the R packages are loaded straight from the
+files next to this document, so it works without the (now-defunct) webR CDN.
+:::
+
+## Read and Explore ADSL Data using R
+
+On the CDISC GitHub page, the ADSL data is stored as a `.xpt` file that is
+created using SAS. We can read it into R with the
+[`haven`](https://haven.tidyverse.org/index.html) package and save it to the
+variable `adsl`. The following block runs **in your browser**:
+
+```{webr}
+#| label: webr-adsl
+library(haven) # For reading SAS datasets
+library(dplyr) # For data manipulation
+
+# Read in the ADSL dataset (copied into the browser's filesystem by webR)
+adsl <- read_xpt(file = "adsl.xpt")
+
+# Take a glimpse of the data to see what it looks like
+glimpse(adsl)
+```
+
+Below are some of the columns pertinent to this example workflow:
+
+-   **SUBJID**: Subject identifier for the study
+-   **AGE**: Age
+-   **BMIBL**: Baseline body mass index (BMI)
+-   **HEIGHTBL**: Baseline height
+-   **SEX**: Sex
+-   **TRT01A**: Treatment group (actual) for period 1 — the three treatment
+    groups are Placebo, Xanomeline Low Dose, and Xanomeline High Dose.
+
+And here is the first boxplot from the original analysis, also rendered
+**live in the browser** with `ggplot2`:
+
+```{webr}
+#| label: webr-boxplot
+#| output: figure
+library(ggplot2)
+library(scales)
+
+adsl <- read_xpt("adsl.xpt")
+
+ggplot(data = adsl, aes(x = TRT01A, y = AGE, fill = TRT01A)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.3, alpha = 0.4) +
+  theme_minimal() +
+  theme(legend.position = "none",
+        text = element_text(size = 15)) +
+  labs(
+    title = "ADSL Data",
+    subtitle = "Comparing Treatment Groups",
+    x = "",
+    y = "Age"
+  ) +
+  scale_x_discrete(labels = label_wrap(10))
+```
+
+## Explore the Data using Shiny
+
+The full original workflow builds an interactive **Shiny** app that lets you
+switch the y-axis variable (age, BMI, height, weight, education) and re-draw
+the boxplot. That Shiny application is shown below for reference — it is the
+exact `app.R` from the source project. (Shiny is not available in the webR
+Wasm build, so this block is displayed rather than executed; the two live
+`webR` plots above cover the same analysis in-browser.)
+
+```{r}
+#| eval: false
+library(shiny)   # Web app development
+library(haven)   # Read in SAS dataset
+library(ggplot2) # Data visualization
+library(scales)  # Improve axis labels
+
+# Read in Data -------------------------------
+adsl <- read_xpt("adsl.xpt")
+
+# User Interface -----------------------------
+ui <- fluidPage(
+  sidebarLayout(
+    sidebarPanel(
+      # Drop down select input
+      selectInput("subject_data", "Subject Data",
+                  choices = c("Age" = "AGE",
+                              "Baseline BMI" = "BMIBL",
+                              "Baseline Height" = "HEIGHTBL",
+                              "Baseline Weight" = "WEIGHTBL",
+                              "Years of Education" = "EDUCLVL"))),
+
+    # Main panel (boxplot)
+    mainPanel(plotOutput("boxplot"))
+  )
+)
+
+# Server Function ---------------------------
+server <- function(input, output, session) {
+
+  # Create Plot
+  output$boxplot <- renderPlot({
+    ggplot(data = adsl, aes(x = TRT01A,
+                            y = .data[[input$subject_data]],
+                            fill = TRT01A)) +
+      geom_boxplot() +
+      geom_jitter(width = 0.3, alpha = 0.4) +
+      theme_minimal() +
+      theme(legend.position = "none",
+            text = element_text(size = 15)) +
+      labs(
+        title = "ADSL Data",
+        subtitle = "Comparing Treatment Groups",
+        x = "",
+        y = attributes(adsl[[input$subject_data]])
+      ) +
+      scale_x_discrete(labels = label_wrap(10))
+  }, res = 100)
+}
+
+shinyApp(ui, server)
+```

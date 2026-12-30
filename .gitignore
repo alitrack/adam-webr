@@ -1,0 +1,7 @@
+# webR 引擎与 vfs 必须入库 (GitHub Pages 自包含); 以下为临时/日志
+*_srv.log
+*.log
+# 本地开发用的验证 harness (不入库, README 说明如何自跑)
+_verify.html
+_boot*.html
+_test060*.html
