@@ -1,0 +1,10 @@
+# GitHub Pages: serve the shinylive runtime JavaScript as text/javascript.
+# The shinylive service worker is a *module* worker (navigator.serviceWorker.register(..., {type:"module"})),
+# and index.html loads shinylive.js via <script type="module">. Chromium enforces a strict
+# text/javascript Content-Type for both module workers and module scripts, but Pages defaults
+# .js to application/javascript — so the SW fails to register and the ES modules fail to load,
+# and the whole R/Shiny app never boots. This forces text/javascript for the shinylive tree.
+/site/shinylive/*.js
+  Content-Type: text/javascript; charset=utf-8
+/site/shinylive/webr/*.js
+  Content-Type: text/javascript; charset=utf-8
