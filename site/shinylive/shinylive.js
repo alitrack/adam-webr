@@ -493,6 +493,7 @@ webr::shim_install()
 
 # Create a httpuv app from a Shiny app directory
 .shiny_to_httpuv <- function(appDir) {
+  setwd(appDir)
   # Create an appObj from an app directory
   appObj <- shiny::as.shiny.appobj(appDir)
 
